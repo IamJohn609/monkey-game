@@ -100,7 +100,7 @@
     justify-content: center;
     text-align: center;
     padding: 20px;
-    z-index: 10;
+    z-index: 20;
   }
   .hidden { display: none !important; }
   h1 { font-size: clamp(22px, 5vw, 38px); color: #ffd54f; margin-bottom: 10px; text-shadow: 0 4px 10px rgba(0,0,0,0.8); }
@@ -115,7 +115,9 @@
     border-radius: 30px;
     cursor: pointer;
     box-shadow: 0 6px 20px rgba(230, 81, 0, 0.55);
+    pointer-events: auto;
   }
+  .btn:hover { filter: brightness(1.1); }
   .btn:active { transform: scale(0.95); }
   #touch-ui {
     position: absolute;
@@ -144,6 +146,7 @@
     justify-content: center;
     box-shadow: 0 4px 10px rgba(0,0,0,0.4);
     touch-action: manipulation;
+    cursor: pointer;
   }
   .t-btn:active, .t-btn.active { background: rgba(255, 193, 7, 0.75); transform: scale(0.92); color: #111; }
   #jump-btn { width: 70px; height: 70px; font-size: 14px; background: rgba(46, 125, 50, 0.65); border-color: #a5d6a7; }
@@ -164,7 +167,7 @@
     <div class="hud-group">
       <div class="pill hidden" id="ui-power">ICE-FIRE POWER</div>
       <div class="pill" id="ui-lives">LIVES: 3</div>
-      <button id="sound-btn">SFX ON</button>
+      <button id="sound-btn" type="button">SFX ON</button>
     </div>
   </div>
 
@@ -176,24 +179,24 @@
   <div id="start-screen" class="overlay">
     <h1>SUPER MONKEY BROS</h1>
     <p>Hit <b>? Blocks</b> for sliding <b>Ice Cream Power-Ups</b>! Enter the <b>Golden Pipe (DOWN)</b> for bonus bananas, and defeat the <b>Boss Dragon</b> at the end!</p>
-    <button class="btn" id="start-btn">START ADVENTURE</button>
+    <button class="btn" id="start-btn" type="button">START ADVENTURE</button>
   </div>
 
   <div id="end-screen" class="overlay hidden">
     <h1 id="end-title">STAGE CLEAR!</h1>
     <p id="end-sub">Score: 0</p>
-    <button class="btn" id="next-btn">NEXT STAGE</button>
+    <button class="btn" id="next-btn" type="button">NEXT STAGE</button>
   </div>
 
   <div id="touch-ui">
     <div class="dpad">
-      <button class="t-btn" id="btn-left">LEFT</button>
-      <button class="t-btn" id="btn-down">DOWN</button>
-      <button class="t-btn" id="btn-right">RIGHT</button>
+      <button class="t-btn" id="btn-left" type="button">LEFT</button>
+      <button class="t-btn" id="btn-down" type="button">DOWN</button>
+      <button class="t-btn" id="btn-right" type="button">RIGHT</button>
     </div>
     <div class="action-pad">
-      <button class="t-btn hidden" id="fire-btn">FIRE</button>
-      <button class="t-btn" id="jump-btn">JUMP</button>
+      <button class="t-btn hidden" id="fire-btn" type="button">FIRE</button>
+      <button class="t-btn" id="jump-btn" type="button">JUMP</button>
     </div>
   </div>
 </div>
@@ -202,22 +205,47 @@
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 
+// Safe roundRect polyfill for all browsers
+function drawRoundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) {
+    ctx.roundRect(x, y, w, h, r);
+  } else {
+    ctx.rect(x, y, w, h);
+  }
+}
+
+// Lazy AudioContext so browser autoplay policy never blocks game startup
 let soundOn = true;
-const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+let audioCtx = null;
+function getAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (AC) audioCtx = new AC();
+  }
+  if (audioCtx && audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
+  return audioCtx;
+}
+
 function tone(freq, type, dur, vol = 0.14, slide = 0) {
   if (!soundOn) return;
-  if (audioCtx.state === 'suspended') audioCtx.resume();
-  const o = audioCtx.createOscillator();
-  const g = audioCtx.createGain();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, audioCtx.currentTime);
-  if (slide) o.frequency.exponentialRampToValueAtTime(slide, audioCtx.currentTime + dur);
-  g.gain.setValueAtTime(vol, audioCtx.currentTime);
-  g.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
-  o.connect(g);
-  g.connect(audioCtx.destination);
-  o.start();
-  o.stop(audioCtx.currentTime + dur);
+  try {
+    const ac = getAudio();
+    if (!ac) return;
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, ac.currentTime);
+    if (slide) o.frequency.exponentialRampToValueAtTime(slide, ac.currentTime + dur);
+    g.gain.setValueAtTime(vol, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.01, ac.currentTime + dur);
+    o.connect(g);
+    g.connect(ac.destination);
+    o.start();
+    o.stop(ac.currentTime + dur);
+  } catch (e) {}
 }
 
 const sfx = {
@@ -362,12 +390,10 @@ function buildLevel(lvl) {
     returnPipeX = sx + 145;
   }
 
-  // Boss Arena Platforms
   blocks.push({ x: arenaX + 120, y: 280, w: 40, h: 40, type: 'brick', bump: 0 });
   blocks.push({ x: arenaX + 160, y: 280, w: 40, h: 40, type: 'qblock', reward: 'icecream', used: false, bump: 0 });
   blocks.push({ x: arenaX + 200, y: 280, w: 40, h: 40, type: 'brick', bump: 0 });
 
-  // Spawn Boss Dragon
   const maxHp = 6 + (lvl - 1) * 3;
   boss = {
     x: arenaX + 490,
@@ -386,7 +412,6 @@ function buildLevel(lvl) {
     jumpTimer: 150
   };
 
-  // Secret Underground Bonus Room
   bonusBananas = [];
   bonusBlocks = [];
   for (let row = 0; row < 3; row++) {
@@ -399,6 +424,7 @@ function buildLevel(lvl) {
   }
 
   document.getElementById('boss-hud').classList.add('hidden');
+  document.getElementById('boss-bar-fill').style.width = '100%';
   updateHUD();
 }
 
@@ -510,12 +536,10 @@ function update() {
 
   if (player.x < camX) player.x = camX;
 
-  // Prevent passing Boss Dragon while alive
   if (boss && boss.alive && player.x + player.w > boss.x + 18 && player.x < boss.x) {
     player.x = boss.x + 18 - player.w;
   }
 
-  // Horizontal Collision with Blocks & Pipes
   [...blocks, ...pipes].forEach(obj => {
     if (rectIntersect(player, obj)) {
       if (player.vx > 0) player.x = obj.x - player.w;
@@ -523,7 +547,6 @@ function update() {
     }
   });
 
-  // Gravity & Vertical
   player.vy += 0.65;
   player.y += player.vy;
   player.grounded = false;
@@ -542,7 +565,6 @@ function update() {
         sfx.block();
         if (b.type === 'qblock' && !b.used) {
           b.used = true;
-          // Pop out a sliding Ice Cream Cone!
           iceCreams.push({
             x: b.x + 6,
             y: b.y - 30,
@@ -578,7 +600,6 @@ function update() {
     player.grounded = true;
   }
 
-  // Camera lock during Boss Fight
   if (player.x >= arenaX - 80 && boss && boss.alive) {
     const lockCam = arenaX - 80;
     if (camX < lockCam) camX = lockCam;
@@ -588,7 +609,6 @@ function update() {
     if (targetCam > camX) camX = targetCam;
   }
 
-  // Sliding Ice Cream Physics (Slides across blocks & ground like Mario Mushroom!)
   iceCreams.forEach(ic => {
     ic.vy += 0.55;
     ic.x += ic.vx;
@@ -624,7 +644,6 @@ function update() {
   });
   iceCreams = iceCreams.filter(ic => !ic.collected && ic.x > camX - 100 && ic.x < camX + canvas.width + 200);
 
-  // Fireballs
   fireballs.forEach(fb => {
     fb.x += fb.vx;
     fb.vy += 0.45;
@@ -656,7 +675,6 @@ function update() {
       }
     });
 
-    // Hit Boss Dragon with Fireball
     if (boss && boss.alive && fb.x + fb.r > boss.x && fb.x - fb.r < boss.x + boss.w && fb.y + fb.r > boss.y && fb.y - fb.r < boss.y + boss.h) {
       fb.bounces = 99;
       damageBoss(1);
@@ -664,7 +682,6 @@ function update() {
   });
   fireballs = fireballs.filter(fb => fb.bounces < 4 && fb.x > camX - 50 && fb.x < camX + canvas.width + 100);
 
-  // Bananas
   bananas.forEach(bn => {
     if (bn.got) return;
     if (Math.hypot((player.x + 19) - bn.x, (player.y + 24) - bn.y) < 30) {
@@ -676,7 +693,6 @@ function update() {
     }
   });
 
-  // Regular Enemies
   enemies.forEach(en => {
     if (!en.alive) {
       if (en.squish > 0) en.squish--;
@@ -700,14 +716,12 @@ function update() {
     }
   });
 
-  // Boss Dragon AI & Fight Logic
   if (boss && boss.alive && player.x >= arenaX - 180) {
     if (boss.hitFlash > 0) boss.hitFlash--;
 
     boss.x += boss.vx;
     if (boss.x <= boss.minX || boss.x >= boss.maxX) boss.vx *= -1;
 
-    // Dragon Jump
     boss.jumpTimer--;
     if (boss.jumpTimer <= 0 && boss.y >= 295) {
       boss.vy = -11.5;
@@ -720,7 +734,6 @@ function update() {
       boss.vy = 0;
     }
 
-    // Dragon Fire Breath Attack
     boss.fireTimer--;
     if (boss.fireTimer <= 0) {
       boss.fireTimer = Math.max(55, 105 - level * 8);
@@ -734,7 +747,6 @@ function update() {
       });
     }
 
-    // Player vs Boss Collision (Stomp Head or Take Damage)
     if (rectIntersect(player, boss)) {
       if (player.vy > 0 && player.y + player.h - player.vy <= boss.y + 26) {
         player.vy = -12.5;
@@ -745,7 +757,6 @@ function update() {
     }
   }
 
-  // Dragon Fireballs
   dragonFire.forEach(df => {
     df.x += df.vx;
     df.y += df.vy;
@@ -758,7 +769,6 @@ function update() {
 
   updateParticles();
 
-  // Flagpole Win (After Boss Defeated)
   if (player.x + player.w >= flagX) {
     state = 'WIN';
     score += 150 * level;
@@ -845,7 +855,6 @@ function updateParticles() {
   particles = particles.filter(pt => pt.life > 0);
 }
 
-// Detailed Hero Monkey Renderer
 function drawMonkey(p) {
   if (p.invuln > 0 && Math.floor(p.invuln / 4) % 2 === 0) return;
 
@@ -855,7 +864,6 @@ function drawMonkey(p) {
 
   const swing = p.grounded ? Math.sin(p.walkCycle) * 8 : 9;
 
-  // Ground Shadow
   if (p.grounded) {
     ctx.fillStyle = 'rgba(0,0,0,0.25)';
     ctx.beginPath();
@@ -863,7 +871,6 @@ function drawMonkey(p) {
     ctx.fill();
   }
 
-  // Curled Monkey Tail
   ctx.strokeStyle = '#5d4037';
   ctx.lineWidth = 4.5;
   ctx.lineCap = 'round';
@@ -872,23 +879,17 @@ function drawMonkey(p) {
   ctx.bezierCurveTo(-26, 6, -28, -12, -18, -15 + Math.sin(frame * 0.22) * 4);
   ctx.stroke();
 
-  // Back Leg & Shoe
   ctx.fillStyle = '#4e342e';
-  ctx.beginPath();
-  ctx.roundRect(-7 - swing, 9, 8, 12, 4);
+  drawRoundRect(-7 - swing, 9, 8, 12, 4);
   ctx.fill();
   ctx.fillStyle = p.hasPower ? '#00bcd4' : '#d32f2f';
-  ctx.beginPath();
-  ctx.roundRect(-7 - swing, 18, 11, 6, 3);
+  drawRoundRect(-7 - swing, 18, 11, 6, 3);
   ctx.fill();
 
-  // Back Arm
   ctx.fillStyle = '#5d4037';
-  ctx.beginPath();
-  ctx.roundRect(-5 + swing, -3, 7, 13, 4);
+  drawRoundRect(-5 + swing, -3, 7, 13, 4);
   ctx.fill();
 
-  // Torso (Ice-Blue & White Jacket when Ice Cream Power active!)
   ctx.fillStyle = p.hasPower ? '#e0f7fa' : '#795548';
   ctx.beginPath();
   ctx.ellipse(0, 4, 13, 15, 0, 0, Math.PI * 2);
@@ -897,33 +898,26 @@ function drawMonkey(p) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Belly Patch
   ctx.fillStyle = p.hasPower ? '#4dd0e1' : '#ffe0b2';
   ctx.beginPath();
   ctx.ellipse(3, 5, 8, 10, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Front Leg & Shoe
   ctx.fillStyle = '#6d4c41';
-  ctx.beginPath();
-  ctx.roundRect(-2 + swing, 9, 8, 12, 4);
+  drawRoundRect(-2 + swing, 9, 8, 12, 4);
   ctx.fill();
   ctx.fillStyle = p.hasPower ? '#00e5ff' : '#ff1744';
-  ctx.beginPath();
-  ctx.roundRect(-2 + swing, 18, 11, 6, 3);
+  drawRoundRect(-2 + swing, 18, 11, 6, 3);
   ctx.fill();
 
-  // Front Arm & Hand
   ctx.fillStyle = '#8d6e63';
-  ctx.beginPath();
-  ctx.roundRect(-2 - swing, -3, 7, 13, 4);
+  drawRoundRect(-2 - swing, -3, 7, 13, 4);
   ctx.fill();
   ctx.fillStyle = '#ffe0b2';
   ctx.beginPath();
   ctx.arc(1 - swing, 10, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Head
   ctx.fillStyle = '#795548';
   ctx.beginPath();
   ctx.arc(1, -13, 13, 0, Math.PI * 2);
@@ -932,7 +926,6 @@ function drawMonkey(p) {
   ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Big Cute Ear
   ctx.fillStyle = '#6d4c41';
   ctx.beginPath();
   ctx.arc(-9, -13, 6, 0, Math.PI * 2);
@@ -942,13 +935,11 @@ function drawMonkey(p) {
   ctx.arc(-9, -13, 3.5, 0, Math.PI * 2);
   ctx.fill();
 
-  // Face Mask
   ctx.fillStyle = '#ffe0b2';
   ctx.beginPath();
   ctx.ellipse(5, -12, 9, 8, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Expressive Eye with Shine
   ctx.fillStyle = '#fff';
   ctx.beginPath();
   ctx.ellipse(6, -14, 3.2, 4, 0, 0, Math.PI * 2);
@@ -962,14 +953,12 @@ function drawMonkey(p) {
   ctx.arc(7.6, -15, 0.8, 0, Math.PI * 2);
   ctx.fill();
 
-  // Cheerful Smile
   ctx.strokeStyle = '#4e342e';
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.arc(6, -9.5, 4, 0.1, Math.PI * 0.85);
   ctx.stroke();
 
-  // Hero Cap with Gold Emblem
   ctx.fillStyle = p.hasPower ? '#00bcd4' : '#e53935';
   ctx.beginPath();
   ctx.arc(0, -19, 12, Math.PI, 0);
@@ -984,7 +973,6 @@ function drawMonkey(p) {
   ctx.restore();
 }
 
-// Detailed Boss Dragon Renderer
 function drawDragon(b) {
   if (!b || !b.alive) return;
   ctx.save();
@@ -996,7 +984,6 @@ function drawDragon(b) {
 
   const wingFlap = Math.sin(frame * 0.18) * 14;
 
-  // Dragon Wings
   ctx.fillStyle = '#ff6f00';
   ctx.beginPath();
   ctx.moveTo(10, -10);
@@ -1005,7 +992,6 @@ function drawDragon(b) {
   ctx.closePath();
   ctx.fill();
 
-  // Spiky Tail
   ctx.fillStyle = '#b71c1c';
   ctx.beginPath();
   ctx.moveTo(30, 25);
@@ -1013,7 +999,6 @@ function drawDragon(b) {
   ctx.lineTo(42, 40);
   ctx.fill();
 
-  // Heavy Dragon Body
   ctx.fillStyle = '#c62828';
   ctx.beginPath();
   ctx.ellipse(5, 12, 34, 38, 0, 0, Math.PI * 2);
@@ -1022,20 +1007,16 @@ function drawDragon(b) {
   ctx.lineWidth = 2.5;
   ctx.stroke();
 
-  // Armored Golden Belly
   ctx.fillStyle = '#ffb300';
   ctx.beginPath();
   ctx.ellipse(-10, 15, 18, 28, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dragon Head & Snout
   ctx.fillStyle = '#d32f2f';
-  ctx.beginPath();
-  ctx.roundRect(-45, -42, 52, 38, 12);
+  drawRoundRect(-45, -42, 52, 38, 12);
   ctx.fill();
   ctx.stroke();
 
-  // Horns
   ctx.fillStyle = '#fff8e1';
   ctx.beginPath();
   ctx.moveTo(-5, -40);
@@ -1043,7 +1024,6 @@ function drawDragon(b) {
   ctx.lineTo(8, -36);
   ctx.fill();
 
-  // Glowing Fierce Eye
   ctx.fillStyle = '#ffeb3b';
   ctx.beginPath();
   ctx.arc(-24, -26, 6, 0, Math.PI * 2);
@@ -1051,7 +1031,6 @@ function drawDragon(b) {
   ctx.fillStyle = '#000';
   ctx.fillRect(-26, -30, 3, 8);
 
-  // Sharp Teeth
   ctx.fillStyle = '#fff';
   for (let t = 0; t < 3; t++) {
     ctx.beginPath();
@@ -1061,11 +1040,10 @@ function drawDragon(b) {
     ctx.fill();
   }
 
-  // Clawed Feet
   ctx.fillStyle = '#8e0000';
-  ctx.beginPath();
-  ctx.roundRect(-24, 42, 22, 12, 5);
-  ctx.roundRect(8, 42, 22, 12, 5);
+  drawRoundRect(-24, 42, 22, 12, 5);
+  ctx.fill();
+  drawRoundRect(8, 42, 22, 12, 5);
   ctx.fill();
 
   ctx.restore();
@@ -1082,7 +1060,6 @@ function draw() {
     ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
   }
 
-  // Rich Sky Gradient
   const sky = ctx.createLinearGradient(0, 0, 0, 400);
   sky.addColorStop(0, '#0288d1');
   sky.addColorStop(0.6, '#4fc3f7');
@@ -1090,13 +1067,11 @@ function draw() {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-  // Warm Sun
   ctx.fillStyle = 'rgba(255, 241, 118, 0.85)';
   ctx.beginPath();
   ctx.arc(740, 75, 42, 0, Math.PI * 2);
   ctx.fill();
 
-  // Fluffy Clouds
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   clouds.forEach(c => {
     const cx = ((c.x - camX * 0.2) % 1500 + 1500) % 1500 - 140;
@@ -1107,7 +1082,6 @@ function draw() {
     ctx.fill();
   });
 
-  // Distant Snow-Capped Mountains
   mountains.forEach(m => {
     const mx = ((m.x - camX * 0.35) % 1600 + 1600) % 1600 - 220;
     ctx.fillStyle = '#4db6ac';
@@ -1117,7 +1091,6 @@ function draw() {
     ctx.lineTo(mx + m.w, 400);
     ctx.fill();
 
-    // Snow Cap
     ctx.fillStyle = '#e0f7fa';
     ctx.beginPath();
     ctx.moveTo(mx + m.w / 2, 400 - m.h);
@@ -1126,7 +1099,6 @@ function draw() {
     ctx.fill();
   });
 
-  // Parallax Jungle Trees
   trees.forEach(t => {
     const tx = ((t.x - camX * 0.55) % 1500 + 1500) % 1500 - 120;
     ctx.fillStyle = '#5d4037';
@@ -1144,7 +1116,6 @@ function draw() {
   ctx.save();
   ctx.translate(-camX, 0);
 
-  // Textured Ground with Grass Tufts
   const groundGrad = ctx.createLinearGradient(0, 400, 0, 480);
   groundGrad.addColorStop(0, '#8d6e63');
   groundGrad.addColorStop(1, '#4e342e');
@@ -1156,7 +1127,6 @@ function draw() {
   ctx.fillStyle = '#76ff03';
   ctx.fillRect(camX, 400, canvas.width, 4);
 
-  // Pipes
   pipes.forEach(p => {
     const pGrad = ctx.createLinearGradient(p.x, 0, p.x + p.w, 0);
     if (p.secret) {
@@ -1184,7 +1154,6 @@ function draw() {
     }
   });
 
-  // Blocks
   blocks.forEach(b => {
     const by = b.y - b.bump;
     if (b.type === 'qblock') {
@@ -1212,11 +1181,9 @@ function draw() {
     }
   });
 
-  // Sliding Ice Cream Cones
   iceCreams.forEach(ic => {
     const cx = ic.x + ic.w / 2;
     const cy = ic.y + ic.h / 2;
-    // Waffle Cone
     ctx.fillStyle = '#d4a373';
     ctx.beginPath();
     ctx.moveTo(cx - 9, cy);
@@ -1224,7 +1191,6 @@ function draw() {
     ctx.lineTo(cx, cy + 16);
     ctx.closePath();
     ctx.fill();
-    // Strawberry & Vanilla Scoops
     ctx.fillStyle = '#ff80ab';
     ctx.beginPath();
     ctx.arc(cx, cy - 2, 10, 0, Math.PI * 2);
@@ -1233,14 +1199,12 @@ function draw() {
     ctx.beginPath();
     ctx.arc(cx, cy - 10, 7, 0, Math.PI * 2);
     ctx.fill();
-    // Cherry on Top
     ctx.fillStyle = '#ff1744';
     ctx.beginPath();
     ctx.arc(cx, cy - 17, 3, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  // Player Fireballs
   fireballs.forEach(fb => {
     ctx.fillStyle = '#ff5722';
     ctx.beginPath();
@@ -1252,7 +1216,6 @@ function draw() {
     ctx.fill();
   });
 
-  // Dragon Fireballs
   dragonFire.forEach(df => {
     ctx.fillStyle = '#d50000';
     ctx.beginPath();
@@ -1264,7 +1227,6 @@ function draw() {
     ctx.fill();
   });
 
-  // Bananas
   bananas.forEach(bn => {
     if (bn.got) return;
     const bob = Math.sin(frame * 0.1 + bn.x) * 4;
@@ -1279,15 +1241,13 @@ function draw() {
     ctx.restore();
   });
 
-  // Regular Enemies
   enemies.forEach(en => {
     if (!en.alive && en.squish <= 0) return;
     ctx.save();
     const h = en.alive ? en.h : 10;
     const y = en.alive ? en.y : en.y + 24;
     ctx.fillStyle = '#c62828';
-    ctx.beginPath();
-    ctx.roundRect(en.x, y, en.w, h, 9);
+    drawRoundRect(en.x, y, en.w, h, 9);
     ctx.fill();
     if (en.alive) {
       ctx.fillStyle = '#fff';
@@ -1300,10 +1260,8 @@ function draw() {
     ctx.restore();
   });
 
-  // Boss Dragon
   drawDragon(boss);
 
-  // Victory Flagpole
   ctx.fillStyle = '#eceff1';
   ctx.fillRect(flagX, 135, 9, 265);
   ctx.fillStyle = '#ff1744';
@@ -1347,4 +1305,26 @@ function drawUnderground() {
     ctx.fillRect(b.x, b.y, b.w, b.h);
     ctx.strokeStyle = '#90caf9';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+  });
+
+  bonusBananas.forEach(bn => {
+    if (bn.got) return;
+    const bob = Math.sin(frame * 0.12 + bn.x) * 4;
+    ctx.save();
+    ctx.translate(bn.x, bn.y + bob);
+    ctx.strokeStyle = '#ffd600';
+    ctx.lineWidth = 6.5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(-4, 0, 11, -0.4, 1.3);
+    ctx.stroke();
+    ctx.restore();
+  });
+
+  ctx.fillStyle = '#2e7d32';
+  ctx.fillRect(775, 345, 70, 68);
+  ctx.fillStyle = '#43a047';
+  ctx.fillRect(758, 340, 20, 78);
+  ctx.fillStyle = '#fff';
+  ctx.font
