@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Super Monkey Bros: 20-Level Adventure</title>
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%; background: #080f0c;
     font-family: Arial, sans-serif; display: flex;
@@ -23,7 +23,7 @@
     position: absolute; top: 10px; left: 12px; right: 12px;
     display: flex; justify-content: space-between; align-items: center;
     font-weight: bold; font-size: 12px; pointer-events: none;
-    text-shadow: 1px 1px 3px #000; z-index: 4; flex-wrap: wrap; gap: 5px;
+    text-shadow: 1px 1px 3px #000; z-index: 10; flex-wrap: wrap; gap: 5px;
   }
   .hud-group { display: flex; gap: 6px; align-items: center; }
   .pill {
@@ -39,15 +39,16 @@
     position: absolute; top: 48px; left: 50%; transform: translateX(-50%);
     width: 240px; background: rgba(15, 10, 20, 0.9);
     border: 2px solid #ff5252; border-radius: 12px; padding: 5px 10px;
-    text-align: center; pointer-events: none; z-index: 4;
+    text-align: center; pointer-events: none; z-index: 10;
   }
   #boss-label { font-size: 11px; font-weight: bold; color: #ff8a80; margin-bottom: 3px; }
   #boss-bar-bg { width: 100%; height: 10px; background: #263238; border-radius: 6px; overflow: hidden; }
   #boss-bar-fill { width: 100%; height: 100%; background: linear-gradient(90deg, #ff1744, #ff9100); }
   .overlay {
-    position: absolute; inset: 0; background: rgba(10, 22, 16, 0.95);
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(10, 22, 16, 0.95);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    text-align: center; padding: 18px; z-index: 30; overflow-y: auto;
+    text-align: center; padding: 18px; z-index: 50; overflow-y: auto;
   }
   .hidden { display: none !important; }
   h1 { font-size: clamp(22px, 4.5vw, 36px); color: #ffd54f; margin-bottom: 6px; text-shadow: 0 3px 8px #000; }
@@ -55,14 +56,16 @@
   p { font-size: clamp(12px, 2.2vw, 14px); color: #e0f2f1; margin-bottom: 14px; max-width: 520px; line-height: 1.4; }
   .menu-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 6px; }
   .btn {
+    position: relative; z-index: 60;
     background: linear-gradient(180deg, #ffb300, #e65100); color: #fff;
     border: 2px solid #ffe082; padding: 12px 26px; font-size: 15px;
     font-weight: bold; border-radius: 28px; cursor: pointer;
-    box-shadow: 0 5px 16px rgba(230, 81, 0, 0.5); pointer-events: auto;
+    box-shadow: 0 5px 16px rgba(230, 81, 0, 0.5);
   }
   .btn.blue { background: linear-gradient(180deg, #29b6f6, #0277bd); border-color: #b3e5fc; }
   .btn.green { background: linear-gradient(180deg, #66bb6a, #2e7d32); border-color: #c8e6c9; }
   .btn.sm { padding: 8px 18px; font-size: 13px; }
+  .btn:hover { filter: brightness(1.12); }
   .btn:active { transform: scale(0.95); }
   .lvl-grid {
     display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px;
@@ -90,7 +93,7 @@
   #touch-ui {
     position: absolute; bottom: 14px; left: 12px; right: 12px;
     display: flex; justify-content: space-between; align-items: flex-end;
-    pointer-events: none; z-index: 5;
+    pointer-events: none; z-index: 15;
   }
   .dpad, .action-pad { display: flex; gap: 8px; align-items: flex-end; }
   .t-btn {
@@ -118,8 +121,8 @@
     <div class="hud-group">
       <div class="pill hidden" id="ui-power">ICE-FIRE</div>
       <div class="pill" id="ui-lives">LIVES: 3</div>
-      <button class="hud-btn" id="music-btn" type="button">MUSIC ON</button>
-      <button class="hud-btn" id="menu-btn" type="button">MENU</button>
+      <button class="hud-btn" id="music-btn" type="button" onclick="toggleMusic()">MUSIC ON</button>
+      <button class="hud-btn" id="menu-btn" type="button" onclick="openHome()">MENU</button>
     </div>
   </div>
 
@@ -133,32 +136,32 @@
     <p>20 Handcrafted Levels across 4 Worlds! Collect Bananas to unlock <b>Ninja, Golden & Cyber Skins</b> in the Shop!</p>
     <div class="pill" style="margin-bottom: 14px; font-size: 14px;" id="home-wallet">BANK: 0 BANANAS | UNLOCKED: LEVEL 1/20</div>
     <div class="menu-row">
-      <button class="btn" id="btn-play-current" type="button">PLAY CURRENT</button>
-      <button class="btn blue" id="btn-open-levels" type="button">20 LEVELS</button>
-      <button class="btn green" id="btn-open-shop" type="button">BANANA SHOP</button>
+      <button class="btn" type="button" onclick="playCurrent()">PLAY CURRENT</button>
+      <button class="btn blue" type="button" onclick="openLevels()">20 LEVELS</button>
+      <button class="btn green" type="button" onclick="openShop()">BANANA SHOP</button>
     </div>
   </div>
 
   <div id="levels-screen" class="overlay hidden">
     <h2>SELECT LEVEL (1 - 20)</h2>
     <div class="lvl-grid" id="lvl-grid"></div>
-    <button class="btn sm" id="btn-back-lvl" type="button">BACK TO MENU</button>
+    <button class="btn sm" type="button" onclick="openHome()">BACK TO MENU</button>
   </div>
 
   <div id="shop-screen" class="overlay hidden">
     <h2>BANANA SHOP & SKINS</h2>
     <div class="pill" style="margin-bottom: 10px;" id="shop-wallet">YOUR BANANAS: 0</div>
     <div class="shop-grid" id="shop-grid"></div>
-    <button class="btn sm" id="btn-back-shop" type="button">BACK TO MENU</button>
+    <button class="btn sm" type="button" onclick="openHome()">BACK TO MENU</button>
   </div>
 
   <div id="end-screen" class="overlay hidden">
     <h1 id="end-title">LEVEL CLEAR!</h1>
     <p id="end-sub">Score: 0</p>
     <div class="menu-row">
-      <button class="btn" id="next-btn" type="button">NEXT LEVEL</button>
-      <button class="btn green" id="btn-end-shop" type="button">SHOP</button>
-      <button class="btn blue" id="btn-end-menu" type="button">MENU</button>
+      <button class="btn" id="next-btn" type="button" onclick="nextStage()">NEXT LEVEL</button>
+      <button class="btn green" type="button" onclick="openShop()">SHOP</button>
+      <button class="btn blue" type="button" onclick="openHome()">MENU</button>
     </div>
   </div>
 
@@ -169,8 +172,8 @@
       <button class="t-btn" id="btn-right" type="button">RIGHT</button>
     </div>
     <div class="action-pad">
-      <button class="t-btn hidden" id="fire-btn" type="button">FIRE</button>
-      <button class="t-btn" id="jump-btn" type="button">JUMP</button>
+      <button class="t-btn hidden" id="fire-btn" type="button" onclick="fire()">FIRE</button>
+      <button class="t-btn" id="jump-btn" type="button" onclick="jump()">JUMP</button>
     </div>
   </div>
 </div>
@@ -182,20 +185,11 @@ const ctx = canvas.getContext('2d');
 
 function rRect(x, y, w, h, r) {
   ctx.beginPath();
-  if (typeof ctx.roundRect === 'function') {
-    ctx.roundRect(x, y, w, h, r);
-  } else {
-    ctx.rect(x, y, w, h);
-  }
+  if (typeof ctx.roundRect === 'function') { ctx.roundRect(x, y, w, h, r); }
+  else { ctx.rect(x, y, w, h); }
 }
 
-let saveData = {
-  bank: 0,
-  unlocked: 1,
-  skin: 'classic',
-  ownedSkins: ['classic'],
-  extraLifeUpgrade: false
-};
+let saveData = { bank: 0, unlocked: 1, skin: 'classic', ownedSkins: ['classic'], extraLifeUpgrade: false };
 try {
   const raw = localStorage.getItem('smb_save_v1');
   if (raw) saveData = Object.assign(saveData, JSON.parse(raw));
@@ -216,20 +210,14 @@ let musicOn = true;
 let audioCtx = null;
 let bgmTimer = null;
 let noteStep = 0;
-
-const MELODY = [
-  523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.00, 698.46,
-  523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33
-];
+const MELODY = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880.00, 698.46, 523.25, 659.25, 783.99, 1046.5, 987.77, 783.99, 659.25, 587.33];
 
 function getAC() {
   if (!audioCtx) {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (AC) audioCtx = new AC();
   }
-  if (audioCtx && audioCtx.state === 'suspended') {
-    audioCtx.resume().catch(function() {});
-  }
+  if (audioCtx && audioCtx.state === 'suspended') { audioCtx.resume().catch(function() {}); }
   return audioCtx;
 }
 
@@ -245,10 +233,8 @@ function tone(freq, type, dur, vol, slide) {
     if (slide) o.frequency.exponentialRampToValueAtTime(slide, ac.currentTime + dur);
     g.gain.setValueAtTime(vol || 0.1, ac.currentTime);
     g.gain.exponentialRampToValueAtTime(0.008, ac.currentTime + dur);
-    o.connect(g);
-    g.connect(ac.destination);
-    o.start();
-    o.stop(ac.currentTime + dur);
+    o.connect(g); g.connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + dur);
   } catch (e) {}
 }
 
@@ -284,24 +270,11 @@ function getWorldTheme(lvl) {
   return                { name: 'LAVA',   skyTop: '#3e0000', skyMid: '#b71c1c', skyBot: '#ff8a65', hill: '#4e342e', ground: '#212121', grass: '#dd2c00', rim: '#ffab00', bossName: 'INFERNO KING' };
 }
 
-let state = 'MENU';
-let zone = 'OVERWORLD';
-let level = 1;
-let score = 0;
-let lives = 3;
-let camX = 0;
-let arenaX = 3100;
-let flagX = 3780;
-let frame = 0;
-let pipeCooldown = 0;
-let shake = 0;
+let state = 'MENU', zone = 'OVERWORLD', level = 1, score = 0, lives = 3;
+let camX = 0, arenaX = 3100, flagX = 3780, frame = 0, pipeCooldown = 0, shake = 0;
 
 const keys = { left: false, right: false, down: false };
-const player = {
-  x: 90, y: 300, w: 38, h: 48, vx: 0, vy: 0,
-  speed: 5.4, jumpForce: -14.0, grounded: false, facing: 1,
-  walkCycle: 0, invuln: 0, hasPower: false, fireCooldown: 0
-};
+const player = { x: 90, y: 300, w: 38, h: 48, vx: 0, vy: 0, speed: 5.4, jumpForce: -14.0, grounded: false, facing: 1, walkCycle: 0, invuln: 0, hasPower: false, fireCooldown: 0 };
 
 let blocks = [], enemies = [], bananas = [], pipes = [], iceCreams = [];
 let fireballs = [], dragonFire = [], particles = [], mountains = [], trees = [], clouds = [];
@@ -309,10 +282,7 @@ let boss = null, bonusBananas = [], bonusBlocks = [], returnPipeX = 0;
 
 function sparks(x, y, color, count) {
   for (let i = 0; i < (count || 8); i++) {
-    particles.push({
-      x: x, y: y, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 1) * 7,
-      size: 4 + Math.random() * 4, life: 24 + Math.random() * 10, color: color
-    });
+    particles.push({ x: x, y: y, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 1) * 7, size: 4 + Math.random() * 4, life: 24 + Math.random() * 10, color: color });
   }
 }
 
@@ -337,8 +307,8 @@ function buildLevel(lvl) {
 
   blocks = []; enemies = []; bananas = []; pipes = [];
   iceCreams = []; fireballs = []; dragonFire = []; particles = [];
-
   clouds = []; mountains = []; trees = [];
+
   for (let i = 0; i < 18; i++) clouds.push({ x: i * 350 + 60, y: 42 + (i % 3) * 32, s: 0.8 + (i % 2) * 0.3 });
   for (let i = 0; i < 18; i++) mountains.push({ x: i * 380, h: 135 + (i % 3) * 45, w: 280 });
   for (let i = 0; i < 24; i++) trees.push({ x: i * 240 + 50, h: 95 + (i % 3) * 28 });
@@ -374,21 +344,14 @@ function buildLevel(lvl) {
     }
   }
 
-  if (!secretPlaced) {
-    pipes.push({ x: 1180, y: 334, w: 60, h: 66, secret: true });
-    returnPipeX = 1325;
-  }
+  if (!secretPlaced) { pipes.push({ x: 1180, y: 334, w: 60, h: 66, secret: true }); returnPipeX = 1325; }
 
   blocks.push({ x: arenaX + 120, y: 280, w: 40, h: 40, type: 'brick', bump: 0 });
   blocks.push({ x: arenaX + 160, y: 280, w: 40, h: 40, type: 'qblock', used: false, bump: 0 });
   blocks.push({ x: arenaX + 200, y: 280, w: 40, h: 40, type: 'brick', bump: 0 });
 
   const maxHp = 5 + Math.ceil(level * 1.4);
-  boss = {
-    x: arenaX + 490, y: 295, w: 96, h: 105,
-    vx: -2.2 - level * 0.15, vy: 0, minX: arenaX + 240, maxX: arenaX + 550,
-    hp: maxHp, maxHp: maxHp, alive: true, hitFlash: 0, fireTimer: 90, jumpTimer: 140
-  };
+  boss = { x: arenaX + 490, y: 295, w: 96, h: 105, vx: -2.2 - level * 0.15, vy: 0, minX: arenaX + 240, maxX: arenaX + 550, hp: maxHp, maxHp: maxHp, alive: true, hitFlash: 0, fireTimer: 90, jumpTimer: 140 };
 
   bonusBananas = []; bonusBlocks = [];
   for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) bonusBananas.push({ x: 220 + c * 52, y: 190 + r * 48, got: false });
@@ -453,10 +416,7 @@ function jump() {
 function fire() {
   if (state !== 'PLAYING' || !player.hasPower || player.fireCooldown > 0) return;
   player.fireCooldown = 16; sfx.fireball();
-  fireballs.push({
-    x: player.facing === 1 ? player.x + player.w : player.x - 12,
-    y: player.y + 22, r: 8, vx: player.facing * 9, vy: 2.2, bounces: 0
-  });
+  fireballs.push({ x: player.facing === 1 ? player.x + player.w : player.x - 12, y: player.y + 22, r: 8, vx: player.facing * 9, vy: 2.2, bounces: 0 });
 }
 
 function update() {
@@ -478,15 +438,11 @@ function update() {
     if (player.x + player.w > 840) player.x = 840 - player.w;
     player.vy += 0.65; player.y += player.vy; player.grounded = false;
     bonusBlocks.forEach(function(b) {
-      if (hit(player, b) && player.vy > 0 && player.y + player.h - player.vy <= b.y + 10) {
-        player.y = b.y - player.h; player.vy = 0; player.grounded = true;
-      }
+      if (hit(player, b) && player.vy > 0 && player.y + player.h - player.vy <= b.y + 10) { player.y = b.y - player.h; player.vy = 0; player.grounded = true; }
     });
     if (player.y + player.h >= 415) { player.y = 415 - player.h; player.vy = 0; player.grounded = true; }
     bonusBananas.forEach(function(bn) {
-      if (!bn.got && Math.hypot((player.x + 19) - bn.x, (player.y + 24) - bn.y) < 30) {
-        bn.got = true; addBananaCoin(2); sfx.banana(); sparks(bn.x, bn.y, '#ffeb3b', 6);
-      }
+      if (!bn.got && Math.hypot((player.x + 19) - bn.x, (player.y + 24) - bn.y) < 30) { bn.got = true; addBananaCoin(2); sfx.banana(); sparks(bn.x, bn.y, '#ffeb3b', 6); }
     });
     if (hit(player, { x: 755, y: 340, w: 65, h: 75 }) && pipeCooldown <= 0) {
       pipeCooldown = 30; zone = 'OVERWORLD'; sfx.pipe();
@@ -550,10 +506,7 @@ function update() {
     ic.y += ic.vy;
     blocks.forEach(function(b) { if (hit(ic, b) && ic.vy > 0) { ic.y = b.y - ic.h; ic.vy = 0; } });
     if (ic.y + ic.h >= 400) { ic.y = 400 - ic.h; ic.vy = 0; }
-    if (hit(player, ic)) {
-      ic.collected = true; player.hasPower = true; addBananaCoin(5); sfx.icecream();
-      sparks(ic.x + 14, ic.y + 16, '#ff80ab', 14);
-    }
+    if (hit(player, ic)) { ic.collected = true; player.hasPower = true; addBananaCoin(5); sfx.icecream(); sparks(ic.x + 14, ic.y + 16, '#ff80ab', 14); }
   });
   iceCreams = iceCreams.filter(function(ic) { return !ic.collected && ic.x > camX - 100 && ic.x < camX + 1000; });
 
@@ -565,8 +518,7 @@ function update() {
     });
     enemies.forEach(function(en) {
       if (en.alive && fb.x + fb.r > en.x && fb.x - fb.r < en.x + en.w && fb.y + fb.r > en.y && fb.y - fb.r < en.y + en.h) {
-        en.alive = false; en.squish = 20; fb.bounces = 99; addBananaCoin(3); sfx.stomp();
-        sparks(en.x + 18, en.y + 16, '#ff5722', 10);
+        en.alive = false; en.squish = 20; fb.bounces = 99; addBananaCoin(3); sfx.stomp(); sparks(en.x + 18, en.y + 16, '#ff5722', 10);
       }
     });
     if (boss && boss.alive && fb.x + fb.r > boss.x && fb.x - fb.r < boss.x + boss.w && fb.y + fb.r > boss.y && fb.y - fb.r < boss.y + boss.h) {
@@ -576,9 +528,7 @@ function update() {
   fireballs = fireballs.filter(function(fb) { return fb.bounces < 4 && fb.x > camX - 50 && fb.x < camX + 950; });
 
   bananas.forEach(function(bn) {
-    if (!bn.got && Math.hypot((player.x + 19) - bn.x, (player.y + 24) - bn.y) < 30) {
-      bn.got = true; addBananaCoin(1); sfx.banana(); sparks(bn.x, bn.y, '#ffeb3b', 6);
-    }
+    if (!bn.got && Math.hypot((player.x + 19) - bn.x, (player.y + 24) - bn.y) < 30) { bn.got = true; addBananaCoin(1); sfx.banana(); sparks(bn.x, bn.y, '#ffeb3b', 6); }
   });
 
   enemies.forEach(function(en) {
@@ -587,8 +537,7 @@ function update() {
     if (en.x < en.minX || en.x > en.maxX) en.vx *= -1;
     if (hit(player, en)) {
       if (player.vy > 0 && player.y + player.h - player.vy <= en.y + 15) {
-        en.alive = false; en.squish = 25; player.vy = -10.5; addBananaCoin(2); sfx.stomp();
-        sparks(en.x + 19, en.y + 17, '#ff7043', 10);
+        en.alive = false; en.squish = 25; player.vy = -10.5; addBananaCoin(2); sfx.stomp(); sparks(en.x + 19, en.y + 17, '#ff7043', 10);
       } else hurtPlayer();
     }
   });
@@ -624,10 +573,7 @@ function update() {
   if (player.x + player.w >= flagX) {
     state = 'WIN';
     addBananaCoin(10 + level * 2);
-    if (level < 20 && saveData.unlocked <= level) {
-      saveData.unlocked = level + 1;
-      persist();
-    }
+    if (level < 20 && saveData.unlocked <= level) { saveData.unlocked = level + 1; persist(); }
     sfx.win();
     document.getElementById('boss-hud').classList.add('hidden');
     document.getElementById('end-title').textContent = level === 20 ? 'ALL 20 LEVELS CONQUERED!' : 'LEVEL ' + level + ' CLEAR!';
@@ -824,3 +770,4 @@ function loop() { update(); draw(); requestAnimationFrame(loop); }
 
 function updateHUD() {
   document.getElementById('ui-lvl').textContent = zone === 'UNDERGROUND' ? 'BONUS' : 'LVL ' + level + '/20';
+  document.getElementById('ui-coins').textContent =
